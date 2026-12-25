@@ -1,0 +1,16 @@
+{
+  "name": "levelsmith",
+  "version": "0.1.0",
+  "description": "Generate, solve and grade puzzle levels: water sort, unblock and ice slide. Difficulty curves, JSON export, no dependencies.",
+  "type": "module",
+  "exports": "./src/index.mjs",
+  "bin": { "levelsmith": "bin/levelsmith.mjs" },
+  "files": ["bin/", "src/"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" },
+  "keywords": ["puzzle", "level-generator", "solver", "water-sort", "rush-hour", "gamedev", "procedural-generation", "difficulty"],
+  "author": "Mian Muhammad Athar (https://atharbuilds.com)",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/AI-GrandFather/levelsmith.git" },
+  "homepage": "https://ai-grandfather.github.io/levelsmith/"
+}

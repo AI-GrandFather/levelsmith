@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>levelsmith: puzzle levels, generated and solved</title>
+<meta name="description" content="Generate, solve and grade water sort, unblock and ice slide levels in your browser.">
+<style>
+:root{--bg:#e6ecef;--ink:#13232c;--mute:#54666f;--line:#b9c7ce;--panel:#f7fafb;--act:#0b6e4f}
+@media(prefers-color-scheme:dark){:root{--bg:#101a20;--ink:#e8f0f3;--mute:#93a7b1;--line:#2c3d47;--panel:#18262e;--act:#3ecf9a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:28px 16px 60px}h1{font-size:30px;margin:0;letter-spacing:-.02em}p{color:var(--mute);margin:4px 0 20px}
+a{color:var(--act)}.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+button.main{background:var(--act);border-color:var(--act);color:var(--bg);font-weight:600}button:focus-visible,select:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+#board{background:var(--panel);border:1px solid var(--line);border-radius:14px;min-height:380px;display:grid;place-items:center;padding:24px 12px;touch-action:none;user-select:none}
+#stats{display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:14px;font-variant-numeric:tabular-nums}#stats b{font-size:20px;display:block}#stats span{color:var(--mute);font-size:14px}
+.tubes{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}.tube{width:46px;height:172px;padding:4px;display:flex;flex-direction:column-reverse;border:3px solid var(--line);border-top:0;border-radius:4px 4px 22px 22px;background:none;transition:transform .15s}
+.tube.on{transform:translateY(-14px);border-color:var(--act)}.tube i{height:25%}.tube i:first-child{border-radius:0 0 14px 14px}
+svg{width:min(100%,380px);height:auto}.hint{outline:3px solid var(--act);outline-offset:4px}
+</style>
+<main>
+<h1>levelsmith</h1>
+<p>Every level here is generated, solved and graded in your browser. <a href="https://github.com/AI-GrandFather/levelsmith">Get the code</a></p>
+<div class="bar"><select id="game" aria-label="Puzzle type"></select><select id="tier" aria-label="Difficulty tier"></select>
+<button class="main" id="new">New level</button><button id="hint">Hint</button><button id="undo">Undo</button><button id="save">Copy JSON</button></div>
+<div id="board"></div><div id="stats" aria-live="polite"></div>
+</main>
+<script type="module">
+import { games, generate, solve } from "./src/index.mjs";
+const $ = (id) => document.getElementById(id), PAL = ["#e4572e","#2e86ab","#f2b134","#5b8c5a","#8e5ea2","#17bebb","#d1495b","#7a5c3e","#9fb1bc"];
+let game, level, state, history, picked;
+for (const g of Object.values(games)) $("game").add(new Option(g.title, g.id));
+const tiers = () => { $("tier").replaceChildren(...games[$("game").value].tiers.map((_, i) => new Option(`Tier ${i + 1}`, i))); $("tier").value = 2; };
+function fresh() {
+  game = games[$("game").value];
+  level = generate(game, { seed: Math.floor(Math.random() * 1e9), maxNodes: 60000, ...game.tiers[$("tier").value] });
+  state = level.state; history = []; picked = null; draw();
+}
+function play(move) { history.push(state); state = game.apply(state, move); picked = null; draw(); }
+const legal = (test) => game.moves(state).find(test);
+function draw() {
+  const solved = game.isSolved(state);
+  $("stats").innerHTML = [["Difficulty", `${level.score}/100`], ["Best solution", `${level.moves.length} moves`], ["Your moves", history.length], ["Status", solved ? "Solved" : "In play"]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
+  $("hint").disabled = solved; $("undo").disabled = !history.length;
+  ({ "water-sort": drawTubes, unblock: drawCars, "ice-slide": drawIce })[game.id]();
+}
+function drawTubes() {
+  const wrap = Object.assign(document.createElement("div"), { className: "tubes" });
+  state.tubes.forEach((t, i) => {
+    const b = document.createElement("button"); b.className = "tube" + (picked === i ? " on" : ""); b.dataset.i = i;
+    b.setAttribute("aria-label", `Tube ${i + 1}: ${t.length ? t.map((c) => `colour ${c + 1}`).join(", ") : "empty"}`);
+    b.innerHTML = t.map((c) => `<i style="background:${PAL[c]}"></i>`).join("");
+    b.onclick = () => {
+      if (picked === null) { if (t.length) picked = i; return draw(); }
+      const from = state.tubes[picked], ok = i !== picked && t.length < state.capacity && (!t.length || t.at(-1) === from.at(-1));
+      if (ok) play([picked, i]); else { picked = t.length && i !== picked ? i : null; draw(); }
+    };
+    wrap.append(b);
+  });
+  $("board").replaceChildren(wrap);
+}
+function svg(size, inner) { $("board").innerHTML = `<svg viewBox="-2 -2 ${size * 10 + 8} ${size * 10 + 4}" role="img" aria-label="${game.title} board"><rect x="-1" y="-1" width="${size * 10 + 2}" height="${size * 10 + 2}" rx="2" fill="none" stroke="var(--line)"/>${inner}</svg>`; return $("board").firstChild; }
+function drawCars() {
+  const { size, cars } = state;
+  const el = svg(size, `<path d="M${size * 10 + 2} ${cars[0].r * 10 + 2}l3 3l-3 3" fill="none" stroke="var(--act)" stroke-width="1.4"/>` + cars.map((c, i) => `<rect data-i="${i}" x="${c.c * 10 + .6}" y="${c.r * 10 + .6}" width="${(c.h ? c.len : 1) * 10 - 1.2}" height="${(c.h ? 1 : c.len) * 10 - 1.2}" rx="2" fill="${i ? PAL[1 + (i % 8)] : PAL[0]}" style="cursor:grab"/>`).join(""));
+  el.onpointerdown = (e) => {
+    const i = e.target.dataset.i; if (i === undefined) return;
+    const car = cars[i], unit = el.getBoundingClientRect().width / (size + .8), start = car.h ? e.clientX : e.clientY;
+    const steps = game.moves(state).filter((m) => m[0] === +i).map((m) => m[1]), lo = Math.min(0, ...steps), hi = Math.max(0, ...steps);
+    let d = 0;
+    const move = (ev) => { d = Math.max(lo, Math.min(hi, ((car.h ? ev.clientX : ev.clientY) - start) / unit)); e.target.setAttribute("transform", car.h ? `translate(${d * 10} 0)` : `translate(0 ${d * 10})`); };
+    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); const n = Math.round(d); if (n) play([+i, n]); else draw(); };
+    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  };
+}
+function drawIce() {
+  const { size, rocks, pos, goal } = state, at = (i) => [(i % size) * 10 + 5, Math.floor(i / size) * 10 + 5];
+  const [gx, gy] = at(goal), [px, py] = at(pos);
+  const el = svg(size, [...rocks].map((r, i) => r === "1" ? `<rect x="${(i % size) * 10 + .7}" y="${Math.floor(i / size) * 10 + .7}" width="8.6" height="8.6" rx="2.5" fill="var(--mute)"/>` : "").join("") + `<circle cx="${gx}" cy="${gy}" r="3.6" fill="none" stroke="${PAL[2]}" stroke-width="1.8"/><circle cx="${px}" cy="${py}" r="3.4" fill="${PAL[0]}"/>`);
+  let s; el.onpointerdown = (e) => (s = [e.clientX, e.clientY]);
+  el.onpointerup = (e) => { if (!s) return; const x = e.clientX - s[0], y = e.clientY - s[1]; if (Math.hypot(x, y) > 14) go(Math.abs(x) > Math.abs(y) ? (x > 0 ? "R" : "L") : y > 0 ? "D" : "U"); };
+}
+const go = (d) => { if (legal((m) => m === d)) play(d); };
+addEventListener("keydown", (e) => { const d = { ArrowUp: "U", ArrowDown: "D", ArrowLeft: "L", ArrowRight: "R" }[e.key]; if (d && game.id === "ice-slide" && e.target.tagName !== "SELECT") { e.preventDefault(); go(d); } });
+$("hint").onclick = () => { const r = solve(game, state, { maxNodes: 60000 }); if (r.status === "solved" && r.moves.length) play(r.moves[0]); else $("stats").lastChild.lastChild.textContent = "No way out: undo"; };
+$("undo").onclick = () => { state = history.pop(); picked = null; draw(); };
+$("save").onclick = async () => { await navigator.clipboard.writeText(JSON.stringify(level)); $("save").textContent = "Copied"; setTimeout(() => ($("save").textContent = "Copy JSON"), 1200); };
+$("new").onclick = $("tier").onchange = fresh; $("game").onchange = () => { tiers(); fresh(); };
+tiers(); fresh();
+</script>
+</html>
